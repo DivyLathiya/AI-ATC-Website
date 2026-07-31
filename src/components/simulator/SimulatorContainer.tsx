@@ -279,8 +279,8 @@ export const SimulatorContainer: React.FC<SimulatorContainerProps> = ({ airport,
           x += Math.cos(headingRad) * distCoveredNm;
           y -= Math.sin(headingRad) * distCoveredNm;
 
-          // Track Trail History
-          const newHistory = [...history, { x, y }].slice(-6);
+          // Track Trail History (Ghost Trail trajectory memory)
+          const newHistory = [...history, { x, y }].slice(-10);
 
           // Landing Condition Check: Near airport center (< 0.8 NM) AND altitude <= 250 FT
           const distToCenter = Math.hypot(x, y);

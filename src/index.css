@@ -66,3 +66,49 @@
 .glow-rose {
   box-shadow: 0 0 15px rgba(244, 63, 94, 0.4);
 }
+
+/* Weather Visual Overlay Keyframes */
+@keyframes windStream {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 200px 0;
+  }
+}
+
+@keyframes cloudDriftLayer {
+  0% {
+    transform: scale(1) translate(0, 0);
+  }
+  50% {
+    transform: scale(1.08) translate(12px, -8px);
+  }
+  100% {
+    transform: scale(1) translate(0, 0);
+  }
+}
+
+@keyframes stormAtmosphere {
+  0%, 100% {
+    opacity: 0.3;
+    filter: saturate(100%);
+  }
+  50% {
+    opacity: 0.65;
+    filter: saturate(150%);
+  }
+}
+
+.animate-wind-stream {
+  animation: windStream linear infinite;
+}
+
+.animate-cloud-drift {
+  animation: cloudDriftLayer 18s ease-in-out infinite;
+}
+
+.animate-storm-atmosphere {
+  animation: stormAtmosphere 4s ease-in-out infinite;
+}
+

@@ -1,6 +1,6 @@
 import React, { useRef, useEffect, useState, useCallback } from "react";
 import { Aircraft, Airport, Settings, Weather } from "../../types";
-import { ZoomIn, ZoomOut, RefreshCw, Eye, EyeOff, Layers, CloudRain } from "lucide-react";
+import { ZoomIn, ZoomOut, RefreshCw, Eye, EyeOff, Layers, CloudRain, Wind, Cloud, Navigation, Activity } from "lucide-react";
 
 interface RadarCanvasProps {
   airport: Airport;
@@ -34,6 +34,7 @@ export const RadarCanvas: React.FC<RadarCanvasProps> = ({
   const [showRings, setShowRings] = useState<boolean>(true);
   const [showWaypoints, setShowWaypoints] = useState<boolean>(true);
   const [showWeatherOverlay, setShowWeatherOverlay] = useState<boolean>(settings.graphics.showStormOverlay);
+  const [showGhostTrail, setShowGhostTrail] = useState<boolean>(settings.graphics.showVectorTrails);
 
   // Canvas theme colors
   const getThemeColors = useCallback(() => {
@@ -315,17 +316,81 @@ export const RadarCanvas: React.FC<RadarCanvasProps> = ({
       const isSelected = ac.id === selectedAircraftId;
       const isWarning = ac.isWarning;
 
-      // History trail dots
-      if (ac.history && settings.graphics.showVectorTrails) {
-        ac.history.forEach((h, idx) => {
-          const hx = centerX + h.x * nmScale;
-          const hy = centerY - h.y * nmScale;
-          const alpha = (idx + 1) / (ac.history.length + 1);
-          ctx.fillStyle = isWarning ? `rgba(239,68,68,${alpha * 0.6})` : `rgba(34,197,94,${alpha * 0.5})`;
-          ctx.beginPath();
-          ctx.arc(hx, hy, 1.5, 0, Math.PI * 2);
-          ctx.fill();
-        });
+      // Ghost Trail Feature (Fading continuous trajectory line and historical position nodes)
+      if (showGhostTrail && ac.history && ac.history.length > 0) {
+        const historyPoints = [...ac.history, { x: ac.x, y: ac.y }];
+        const totalSegs = historyPoints.length - 1;
+
+        if (totalSegs > 0) {
+          // 1. Draw glowing fading continuous ghost trajectory line segments
+          for (let i = 0; i < totalSegs; i++) {
+            const p1 = historyPoints[i];
+            const p2 = historyPoints[i + 1];
+            const p1x = centerX + p1.x * nmScale;
+            const p1y = centerY - p1.y * nmScale;
+            const p2x = centerX + p2.x * nmScale;
+            const p2y = centerY - p2.y * nmScale;
+
+            // t goes from ~0.1 (oldest segment) to 1.0 (current position)
+            const t = (i + 1) / totalSegs;
+            const lineAlpha = 0.15 + 0.75 * t;
+            const lineWidth = 1.2 + 1.4 * t;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(p1x, p1y);
+            ctx.lineTo(p2x, p2y);
+
+            if (isWarning) {
+              // Red warning glow & line
+              ctx.strokeStyle = `rgba(239, 68, 68, ${lineAlpha * 0.35})`;
+              ctx.lineWidth = lineWidth + 2;
+              ctx.stroke();
+
+              ctx.strokeStyle = `rgba(239, 68, 68, ${lineAlpha})`;
+              ctx.lineWidth = lineWidth;
+              ctx.stroke();
+            } else if (isSelected) {
+              // Cyan selected glow & line
+              ctx.strokeStyle = `rgba(56, 189, 248, ${lineAlpha * 0.4})`;
+              ctx.lineWidth = lineWidth + 2;
+              ctx.stroke();
+
+              ctx.strokeStyle = `rgba(56, 189, 248, ${lineAlpha})`;
+              ctx.lineWidth = lineWidth;
+              ctx.stroke();
+            } else {
+              // Theme phosphor green/accent ghost line
+              ctx.strokeStyle = `rgba(34, 197, 94, ${lineAlpha * 0.3})`;
+              ctx.lineWidth = lineWidth + 2;
+              ctx.stroke();
+
+              ctx.strokeStyle = `rgba(34, 197, 94, ${lineAlpha * 0.85})`;
+              ctx.lineWidth = lineWidth;
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          // 2. Draw fading position nodes along historical trajectory
+          ac.history.forEach((h, idx) => {
+            const hx = centerX + h.x * nmScale;
+            const hy = centerY - h.y * nmScale;
+            const nodeT = (idx + 1) / (ac.history.length + 1);
+            const nodeAlpha = 0.2 + 0.65 * nodeT;
+            const nodeRadius = 1.0 + 1.2 * nodeT;
+
+            ctx.fillStyle = isWarning
+              ? `rgba(239, 68, 68, ${nodeAlpha})`
+              : isSelected
+              ? `rgba(56, 189, 248, ${nodeAlpha})`
+              : `rgba(34, 197, 94, ${nodeAlpha})`;
+
+            ctx.beginPath();
+            ctx.arc(hx, hy, nodeRadius, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
       }
 
       // Proximity hazard ring if in conflict warning state
@@ -406,6 +471,7 @@ export const RadarCanvas: React.FC<RadarCanvasProps> = ({
     showRings,
     showWaypoints,
     showWeatherOverlay,
+    showGhostTrail,
     getThemeColors,
   ]);
 
@@ -483,6 +549,42 @@ export const RadarCanvas: React.FC<RadarCanvasProps> = ({
     setPanOffset({ x: 0, y: 0 });
   };
 
+  // Weather Calculations for Visual CSS Gradient Overlay & Animations
+  const windDir = weather.windDirectionDeg ?? 240;
+  const windSpeed = weather.windSpeedKt ?? 12;
+  // Direction towards which wind flows (downwind vector angle)
+  const windFlowAngle = (windDir + 180) % 360;
+  // Dynamic animation duration: higher speed -> faster streaming
+  const windAnimDuration = Math.max(0.6, Math.min(8, 16 / (windSpeed / 5 || 1)));
+
+  // Cloud Density statistics based on ceiling and condition
+  const getCloudDensityStats = () => {
+    let opacity = 0.25;
+    let label = "FEW / SCT";
+    let statusColor = "text-emerald-400";
+
+    if (weather.cloudCeilingFt < 1000 || weather.condition === "STORMY" || weather.condition === "OVERCAST") {
+      opacity = 0.65;
+      label = "OVC (Overcast / Heavy Density)";
+      statusColor = "text-rose-400";
+    } else if (weather.cloudCeilingFt < 3000 || weather.condition === "RAIN") {
+      opacity = 0.48;
+      label = "BKN (Broken Cloud Layer)";
+      statusColor = "text-amber-400";
+    } else if (weather.cloudCeilingFt < 6000) {
+      opacity = 0.32;
+      label = "SCT (Scattered Clouds)";
+      statusColor = "text-cyan-400";
+    } else {
+      opacity = 0.18;
+      label = "FEW (Thin Clouds)";
+      statusColor = "text-emerald-400";
+    }
+    return { opacity, label, statusColor };
+  };
+
+  const cloudStats = getCloudDensityStats();
+
   return (
     <div
       ref={containerRef}
@@ -496,11 +598,50 @@ export const RadarCanvas: React.FC<RadarCanvasProps> = ({
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
         onWheel={handleWheel}
-        className="w-full h-full cursor-crosshair block"
+        className="w-full h-full cursor-crosshair block relative z-10"
       />
 
+      {/* Visual Weather Overlay (CSS Gradients & Streamline Animations) */}
+      {showWeatherOverlay && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden z-0">
+          {/* Layer 1: Cloud Density CSS Radial Gradients with Drifting Animation */}
+          <div
+            className="absolute inset-0 animate-cloud-drift transition-opacity duration-1000"
+            style={{
+              opacity: cloudStats.opacity,
+              backgroundImage: `
+                radial-gradient(circle at 30% 35%, rgba(148, 163, 184, 0.45) 0%, transparent 55%),
+                radial-gradient(circle at 75% 65%, rgba(71, 85, 105, 0.55) 0%, transparent 60%),
+                radial-gradient(circle at 50% 80%, rgba(51, 65, 85, 0.4) 0%, transparent 50%),
+                radial-gradient(circle at 20% 70%, rgba(100, 116, 139, 0.35) 0%, transparent 45%)
+              `,
+              backgroundSize: "120% 120%",
+            }}
+          />
+
+          {/* Layer 2: Storm & Rain Atmosphere Glow */}
+          {(weather.condition === "STORMY" || weather.condition === "RAIN") && (
+            <div
+              className="absolute inset-0 animate-storm-atmosphere"
+              style={{
+                background: "radial-gradient(circle at center, rgba(239, 68, 68, 0.12) 0%, rgba(245, 158, 11, 0.15) 50%, transparent 80%)",
+              }}
+            />
+          )}
+
+          {/* Layer 3: Animated Wind Vector Streamlines */}
+          <div
+            className="absolute -inset-20 animate-wind-stream opacity-40 mix-blend-screen"
+            style={{
+              backgroundImage: `repeating-linear-gradient(${windFlowAngle}deg, rgba(56, 189, 248, 0.22) 0px, rgba(56, 189, 248, 0.22) 2px, transparent 2px, transparent 32px)`,
+              animationDuration: `${windAnimDuration}s`,
+            }}
+          />
+        </div>
+      )}
+
       {/* Scope Controls Bar Overlay (Top Left) */}
-      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2 bg-slate-900/90 p-1.5 rounded-lg border border-slate-800 backdrop-blur-md shadow-md text-xs text-slate-300">
+      <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 bg-slate-900/90 p-1.5 rounded-lg border border-slate-800 backdrop-blur-md shadow-md text-xs text-slate-300">
         <span className="font-mono text-emerald-400 font-bold px-1.5 uppercase">
           {airport.code} SCOPE
         </span>
@@ -532,10 +673,51 @@ export const RadarCanvas: React.FC<RadarCanvasProps> = ({
           <CloudRain className="w-3 h-3" />
           WX Radar
         </button>
+        <button
+          onClick={() => setShowGhostTrail(!showGhostTrail)}
+          className={`flex items-center gap-1 px-2 py-1 rounded text-[11px] font-mono transition-all ${
+            showGhostTrail ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 glow-cyan" : "text-slate-500 border border-transparent"
+          }`}
+          title="Toggle Aircraft Trajectory Ghost Trails"
+        >
+          <Activity className="w-3 h-3" />
+          Ghost Trail
+        </button>
       </div>
 
+      {/* Weather Info & Wind HUD Overlay (Top Right) */}
+      {showWeatherOverlay && (
+        <div className="absolute top-3 right-3 z-20 hidden sm:flex items-center gap-3 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-800 backdrop-blur-md shadow-md text-[11px] font-mono text-slate-300">
+          <div className="flex items-center gap-1.5 border-r border-slate-800 pr-2.5">
+            <div
+              className="p-1 bg-cyan-500/10 rounded border border-cyan-500/30 text-cyan-400 transition-transform duration-500"
+              style={{ transform: `rotate(${windDir}deg)` }}
+              title={`Wind Direction: ${windDir}°`}
+            >
+              <Navigation className="w-3.5 h-3.5 fill-cyan-400/20" />
+            </div>
+            <div>
+              <div className="text-[10px] text-slate-400">WIND VECTOR</div>
+              <div className="font-bold text-cyan-300">
+                {windDir.toString().padStart(3, "0")}° / {windSpeed} KT
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <Cloud className={`w-4 h-4 ${cloudStats.statusColor}`} />
+            <div>
+              <div className="text-[10px] text-slate-400">CLOUD DENSITY</div>
+              <div className={`font-bold ${cloudStats.statusColor}`}>
+                {weather.cloudCeilingFt} FT ({cloudStats.label.split(" ")[0]})
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Scope Zoom & Center Controls Overlay (Bottom Right) */}
-      <div className="absolute bottom-3 right-3 flex items-center gap-1 bg-slate-900/90 p-1 rounded-lg border border-slate-800 backdrop-blur-md text-slate-300 shadow-md">
+      <div className="absolute bottom-3 right-3 z-20 flex items-center gap-1 bg-slate-900/90 p-1 rounded-lg border border-slate-800 backdrop-blur-md text-slate-300 shadow-md">
         <button
           onClick={() => setZoom((z) => Math.min(z + 0.25, 3.5))}
           title="Zoom In"
