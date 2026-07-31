@@ -1,5 +1,5 @@
 {
-  "name": "AeroControl AI",
+  "name": "AEROCONTROL",
   "description": "The World's First AI-Powered Air Traffic Control Web Simulator.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
