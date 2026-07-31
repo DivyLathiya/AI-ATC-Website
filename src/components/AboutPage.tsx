@@ -1,5 +1,5 @@
 import React from "react";
-import { Info, Radar, Bot, Radio, ShieldCheck, Heart } from "lucide-react";
+import { Info, Radar, Bot, Radio, ShieldCheck, Heart, AlertTriangle } from "lucide-react";
 
 export const AboutPage: React.FC = () => {
   return (
@@ -53,6 +53,20 @@ export const AboutPage: React.FC = () => {
               Server-side @google/genai integration offering real-time tactical conflict detection and standardized FAA/ICAO phraseology recommendations.
             </p>
           </div>
+        </div>
+
+        {/* Operational & Technical Disclaimer */}
+        <div className="bg-amber-950/30 border border-amber-500/30 rounded-xl p-4 sm:p-5 text-amber-200/90 space-y-2">
+          <div className="flex items-center gap-2 font-mono text-xs font-bold text-amber-400 uppercase tracking-wider">
+            <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+            <span>Operational Disclaimer</span>
+          </div>
+          <p className="text-xs font-sans text-amber-100/80 leading-relaxed">
+            Please note that the aircraft specifications and performance metrics provided in this application are for informational and educational purposes only.
+          </p>
+          <p className="text-xs font-sans text-amber-100/80 leading-relaxed">
+            While every effort is made to ensure the accuracy of the database, aviation data is complex and subject to change. The information presented here may contain mistakes, errors, omissions, or outdated figures. Do not use this data for real-world flight planning, engineering, or any critical operational purposes.
+          </p>
         </div>
 
         <div className="pt-6 border-t border-slate-800 text-center text-xs text-slate-500 font-mono flex items-center justify-center gap-1">
