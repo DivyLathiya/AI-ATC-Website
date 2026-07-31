@@ -11,6 +11,7 @@ import { Leaderboard } from "./components/Leaderboard";
 import { SettingsPage } from "./components/SettingsPage";
 import { Documentation } from "./components/Documentation";
 import { AboutPage } from "./components/AboutPage";
+import { DisclaimerModal } from "./components/DisclaimerModal";
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<PageType>("home");
@@ -22,6 +23,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-slate-950">
+      <DisclaimerModal />
       <Navbar
         currentPage={currentPage}
         setCurrentPage={setCurrentPage}
